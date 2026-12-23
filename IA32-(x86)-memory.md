@@ -6,7 +6,7 @@ In order to understand why things are the way they are today it might make sense
 
 ## 8086
 
-The 8086 is a 16 bit CPU. It treats data as 16bit wide words, and has a series of 16 bit registers. Crucially its Instruction Pointer (IP) register is 16 bits. That means that an executable instruction can be fetched from a memory address between 0x0000 (0) and 0xFFFF (65535) - in other words, it can fetch an instruction from only 64k of memory.
+The 8086 is a 16 bit CPU. It treats data as 16 bit wide words, and has a series of 16 bit registers. Crucially its Instruction Pointer (IP) register is 16 bits. That means that an executable instruction can be fetched from a memory address between 0x0000 (0) and 0xFFFF (65535) - in other words, it can fetch an instruction from only 64k of memory.
 
 Except the 8086 can actually **access** 1MB of memory, with 20 address lines. That means it can address memory from 0x00000 to 0xFFFFF (1048575). To do that it needs an extra 4 bits to form the address. Those 4 bits come from one of the **segment registers**.
 
@@ -123,7 +123,7 @@ The TSS contains a reference to an LDT (the LDTR selector field) which means tha
 
 ### Segment selectors
 
-A segment selector is a 16bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
+A segment selector is a 16 bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
 
 |15-3|2|1-0|
 |---|---|---|
@@ -133,13 +133,13 @@ The index is a 13 bit value (a GDT or LDT can only contain a maximum of 8192 ent
 
 #### Privilege levels
 
-The x86 defines four privilege levels. Level 0 is the "most" privileged and 3 is the "least" privileged (yes, a higher number means less). These are defined by Intel as "privilege rings" - imagine a series of rings with 0 in the centre, surrounded by 1, then 2, then 3. Code running at lower privilege levels can not access a segment with a higher privilege - user space code running in ring 3 can not access the kernel memory in ring 0.
+The x86 defines four privilege levels. Level 0 is the "most" privileged and 3 is the "least" privileged (yes, a higher number means less). These are defined by Intel as "privilege rings" - imagine a series of rings with 0 in the centre, surrounded by 1, then 2, then 3. Code running at lower privilege levels can not access a segment with a higher privilege - user space code running in ring 3 can not access a segment that belongs to ring 0.
 
 Each segment descriptor defines the Descriptor Privilege Level (DPL), and the segment selector defines the Requested Privilege Level (RPL) that it wishes to access. This includes the privilege level bits of the Code Segment selector in the CS register. When a data segment selector is loaded, the CPU checks that the RPL and the current CPL (whichever is greater) is at or above the segment's DPL (numerically, less than or equal). In other words:
 
 `max(CPL, RPL) <= DPL`
 
-As an example, imagine that someone was trying to load the FS register with a selector that had an RPL of 0, pointing to a descriptor in the GDT that has a DPL of 0 (a kernel segment). Their code is running in ring 3, so the CS segment descriptor already has an RPL of 3. So:
+As an example, imagine that someone was trying to load the FS register with a selector that had an RPL of 0, pointing to a descriptor in the GDT that has a DPL of 0 (a kernel segment). Their code is running in ring 3, so the CS segment selector already has an RPL of 3. So:
 
 `max(3, 0) <= 0`
 
