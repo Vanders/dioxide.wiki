@@ -121,6 +121,23 @@ The [Task State Segment](https://wiki.osdev.org/Task_State_Segment) (TSS) is not
 
 The TSS contains a reference to an LDT (the LDTR selector field) which means that each task can be given its own segments, which automatically change during a task switch.
 
+### Segment descriptors
+
+The segment descriptors are a 16bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
+
+|16-3|2|1-0|
+|Index|Table|RPL|
+
+The index is a 13 bit value (a GDT or LDT can only contain a maximum of 8192 entries). The "table" flag is `0` when the index is for the GDT, and `1` if the index is for the LDT. The RPL is 2 bits and is one of the privilege levels (0 - 3).
+
+#### Privilege levels
+
+Each segment descriptor defines the Descriptor Privilege Level (DPL), and the segment selector defines the Requested Privilege Level (RPL) that it wishes to access. This includes the Code Segment selector in the CS register. When a memory access is performed, the CPU checks that the RPL and the current CPL (whichever is greater) is at or below the segments DPL. In other words:
+
+`max(CPL, RPL) <= DPL`
+
+Because the CPL is checked, and the CS register can not be changed without a privileged instruction, a user can't simply set one of the segment registers to a kernel segment & RPL and access memory with a higher privilege level.
+
 # What you actually need
 
 The x86 architecture started with pure memory segmentation, takes a swerve through the 286 and onto the 32 bit foundation of the 386 with some modification. It adds a lot of stuff that the designers thought were a good idea, but in practice it turns out we don't need - like hardware multitasking. Some things are baked into the design, though - so we must have a GDT, and that GDT must contain some segment descriptors.
