@@ -123,7 +123,7 @@ The TSS contains a reference to an LDT (the LDTR selector field) which means tha
 
 ### Segment selectors
 
-The segment selectors are a 16bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
+A segment selector is a 16bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
 
 |15-3|2|1-0|
 |---|---|---|
@@ -133,9 +133,17 @@ The index is a 13 bit value (a GDT or LDT can only contain a maximum of 8192 ent
 
 #### Privilege levels
 
-Each segment descriptor defines the Descriptor Privilege Level (DPL), and the segment selector defines the Requested Privilege Level (RPL) that it wishes to access. This includes the privilege level bits of the Code Segment selector in the CS register. When a data segment selector is loaded, the CPU checks that the RPL and the current CPL (whichever is greater) is at or above the segments DPL (numerically, less than or equal). In other words:
+The x86 defines four privilege levels. Level 0 is the "most" privileged and 3 is the "least" privileged (yes, a higher number means less). These are defined by Intel as "privilege rings" - imagine a series of rings with 0 in the centre, surrounded by 1, then 2, then 3. Code running at lower privilege levels can not access a segment with a higher privilege - user space code running in ring 3 can not access the kernel memory in ring 0.
+
+Each segment descriptor defines the Descriptor Privilege Level (DPL), and the segment selector defines the Requested Privilege Level (RPL) that it wishes to access. This includes the privilege level bits of the Code Segment selector in the CS register. When a data segment selector is loaded, the CPU checks that the RPL and the current CPL (whichever is greater) is at or above the segment's DPL (numerically, less than or equal). In other words:
 
 `max(CPL, RPL) <= DPL`
+
+As an example, imagine that someone was trying to load the FS register with a selector that had an RPL of 0, pointing to a descriptor in the GDT that has a DPL of 0 (a kernel segment). Their code is running in ring 3, so the CS segment descriptor already has an RPL of 3. So:
+
+`max(3, 0) <= 0`
+
+will fail.
 
 The stack segment selector (SS) is even more strict, and the CPL, RPL & DPL must all *match* when the stack segment selector is loaded:
 
