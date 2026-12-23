@@ -216,17 +216,12 @@ enum
   GDT_ENTRIES
 };
 
-enum {
-  DTR_SIZE = 6
-};
-
 typedef uint64_t descriptor;
 
 object desc_table
 {
   descriptor *table;
   int count;
-  uint8_t reg[DTR_SIZE];                  /* limit:16 base:32, the lgdt operand */
 
   methods
   {
