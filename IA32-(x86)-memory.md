@@ -121,22 +121,27 @@ The [Task State Segment](https://wiki.osdev.org/Task_State_Segment) (TSS) is not
 
 The TSS contains a reference to an LDT (the LDTR selector field) which means that each task can be given its own segments, which automatically change during a task switch.
 
-### Segment descriptors
+### Segment selectors
 
-The segment descriptors are a 16bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
+The segment selectors are a 16bit value that provides the index into the descriptor table, a flag to tell the CPU which table to use (the GDT or the current LDT), and the requested privilege level (RPL):
 
-|16-3|2|1-0|
+|15-3|2|1-0|
+|---|---|---|
 |Index|Table|RPL|
 
 The index is a 13 bit value (a GDT or LDT can only contain a maximum of 8192 entries). The "table" flag is `0` when the index is for the GDT, and `1` if the index is for the LDT. The RPL is 2 bits and is one of the privilege levels (0 - 3).
 
 #### Privilege levels
 
-Each segment descriptor defines the Descriptor Privilege Level (DPL), and the segment selector defines the Requested Privilege Level (RPL) that it wishes to access. This includes the Code Segment selector in the CS register. When a memory access is performed, the CPU checks that the RPL and the current CPL (whichever is greater) is at or below the segments DPL. In other words:
+Each segment descriptor defines the Descriptor Privilege Level (DPL), and the segment selector defines the Requested Privilege Level (RPL) that it wishes to access. This includes the privilege level bits of the Code Segment selector in the CS register. When a data segment selector is loaded, the CPU checks that the RPL and the current CPL (whichever is greater) is at or above the segments DPL (numerically, less than or equal). In other words:
 
 `max(CPL, RPL) <= DPL`
 
-Because the CPL is checked, and the CS register can not be changed without a privileged instruction, a user can't simply set one of the segment registers to a kernel segment & RPL and access memory with a higher privilege level.
+The stack segment selector (SS) is even more strict, and the CPL, RPL & DPL must all *match* when the stack segment selector is loaded:
+
+`CPL == RPL == DPL`
+
+Because the CPL is checked, and CS can only be changed by a control transfer that the CPU checks against the same rules (or by a gate that lands in kernel code), a user can't simply set one of the segment registers to a kernel segment & RPL and access memory with a higher privilege level.
 
 # What you actually need
 
