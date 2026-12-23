@@ -19,7 +19,7 @@ The 8086 has 4 special purpose registers: CS, DS, ES & SS. These are the segment
 
 The DS, SS & ES segment registers can be set explicitly E.g. `mov ds, ax` but CS is special and can only be changed by certain instructions - the reason being if you change CS the very next instruction the CPU fetches will come from an entirely different chunk of memory. The OSDev Wiki provides a [more detailed overview](https://wiki.osdev.org/Segmentation#Operations_that_affect_segment_registers).
 
-So how do you get from a 16 bit address to a 20 bit address? Each segment register can be set with a "base" address. This 16 bit address is then shifted left by 4 bits to generate the "segment", and the address (from the instruction or instruction fetch) is added to the segment as an "offset" - the result is the physical (or "linear") address.
+So how do you get from a 16 bit address to a 20 bit address? Each segment registers can be set with a "base" address. This 16 bit address is then shifted left by 4 bits to generate the "segment", and the address (from the instruction or instruction fetch) is added to the segment as an "offset" - the result is the physical address.
 
 An example is probably useful. We'll start with a segment of 0x6887 (`0110 1000 1000 0111`) and an offset of 0xB4A9 (`1011 0100 1010 1001`)
 
@@ -32,7 +32,7 @@ An example is probably useful. We'll start with a segment of 0x6887 (`0110 1000 
 
 ## 80286
 
-The Intel 80286 increased the addressable memory space to 24 bits (16MB), added virtual memory support (paging) and new memory management features with it's protected mode. The existing segment registers are re-purposed, and the implementation is flawed but forms the basis of the later 80386 implementation. This is where our confusion begins.
+The Intel 80286 increased the addressable memory space to 24 bits (16MB), added virtual memory support and new memory management features with it's protected mode. The existing segment registers are re-purposed, and the implementation is flawed but forms the basis of the later 80386 implementation. This is where our confusion begins.
 
 The 286 replaces the straight "segment register value + offset" math with a series of "descriptor tables" - these are the Global Descriptor Table (GDT) and one or more of a Local Descriptor Table (LDT). There is also a special descriptor called the Task State Segment (TSS), which is not a table. It also added some other tables & descriptors (the Interrupt Descriptor Table, Call Gates, Task Gates etc.) that are out of scope here, so we'll skip those for now.
 
@@ -113,7 +113,7 @@ The access byte & flags are [described in detail](https://wiki.osdev.org/Global_
 
 ### Local Descriptor Table
 
-The [Local Descriptor Table](https://wiki.osdev.org/Local_Descriptor_Table) (LDT) is similar to the GDT, as a list of segment descriptors. Each process can, in theory, have it'd own LDT that in turn defines it's own segment descriptors which define the memory that the process can access. An LDT can only hold code & data segment descriptors (or Call & Task Gates). Other than that an LDT is defined in the same way as the GDT and contains the same segment descriptors as the GDT, and the `lldt` instruction takes a segment selector that describes the LDT in the GDT.
+The [Local Descriptor Table](https://wiki.osdev.org/Local_Descriptor_Table) (LDT) is similar to the GDT, as a list of segment descriptors. Each process can, in theory, have its own LDT that in turn defines its own segment descriptors which define the memory that the process can access. An LDT can only hold code & data segment descriptors (or Call & Task Gates). Other than that an LDT is defined in the same way as the GDT and contains the same segment descriptors as the GDT, and the `lldt` instruction takes a segment selector that describes the LDT in the GDT.
 
 ### Task State Segment
 
@@ -127,7 +127,7 @@ The x86 architecture started with pure memory segmentation, takes a swerve throu
 
 The first entry in the GDT **must** be an empty (NULL) descriptor - this is used to trap code that is running without a valid segment descriptor.
 
-In practice most operating systems configure "flat" segments - that is, every segment spans the entire 4GB of the available memory space, with the base set to 0x00 and the limit set to 0xFFFFF. The 386 provides 4 levels of protection (ring 0 to 3), and again in practice most operating systems only use two of these: ring 0 (most privileged) for the kernel and ring 3 (least privileged) for user-space. With one code segment and one data segment per. priority level, that means you only need 5 segment descriptors:
+In practice most operating systems configure "flat" segments - that is, every segment spans the entire 4GB of the available memory space, with the base set to 0x00 and the limit set to 0xFFFFF. The 386 provides 4 levels of protection (ring 0 to 3), and again in practice most operating systems only use two of these: ring 0 (most privileged) for the kernel and ring 3 (least privileged) for user-space. With one code segment and one data segment per. privilege level, that means you only need 5 segment descriptors:
 
 |Base|Limit|Privilege|Segment| |
 |---|---|---|---|---|
