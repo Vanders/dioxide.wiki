@@ -8,9 +8,9 @@ In order to understand why things are the way they are today it might make sense
 
 The 8086 is a 16 bit CPU. It treats data as 16bit wide words, and has a series of 16 bit registers. Crucially its Instruction Pointer (IP) register is 16 bits. That means that an executable instruction can be fetched from a memory address between 0x0000 (0) and 0xFFFF (65535) - in other words, it can fetch an instruction from only 64k of memory.
 
-Except the 8086 can actually **access** 1MB of memory, with 20 address lines. That means it can address memory from 0x00000 to 0xFFFFF (1048575). To do that it needs an extra 4 bits to form the address. Those 4 bits come from one of the **segment registers***.
+Except the 8086 can actually **access** 1MB of memory, with 20 address lines. That means it can address memory from 0x00000 to 0xFFFFF (1048575). To do that it needs an extra 4 bits to form the address. Those 4 bits come from one of the **segment registers**.
 
-The 8086 has 5 special purpose registers: CS, DS, ES & SS. These are the segment registers. When it accesses memory, the 8086 combines the address in the instruction (or instruction fetch) with the value held in one of the segment registers, and calculates the *actual* memory address that it uses on the memory bus. Sometimes the segment register it uses is implicit, sometimes the segment register to be used can be explicitly specified with the instruction. Three of the four segment register therefore has a designated purpose:
+The 8086 has 4 special purpose registers: CS, DS, ES & SS. These are the segment registers. When it accesses memory, the 8086 combines the address in the instruction (or instruction fetch) with the value held in one of the segment registers, and calculates the *actual* memory address that it uses on the memory bus. Sometimes the segment register it uses is implicit, sometimes the segment register to be used can be explicitly specified with the instruction. Each of the four segment register therefore has a designated purpose:
 
 * CS - The "code" segment. This is used implicitly when the CPU fetches the next instruction.
 * DS - The "data" segment. This is used implicitly with most CPU instructions which fetch data.
@@ -27,22 +27,22 @@ An example is probably useful. We'll start with a segment of 0x6887 (`0110 1000 
 |---|---|---|
 |`1011 0100 1010 1001`|`0xB4A9` (46249)|16 bit offset value|
 |`0110 1000 1000 0111`|`0x6887` (26759)|16 bit value in a segment register|
-|`0110 1000 1000 0111 0000`|`0xB4A9` (428144)|16 bit value shifted left by 4 bits to give a 20 bit value. Lower 4 bits are empty|
+|`0110 1000 1000 0111 0000`|`0x68870` (428144)|16 bit value shifted left by 4 bits to give a 20 bit value. Lower 4 bits are empty|
 |`0111 0011 1101 0001 1001`|`0x73D19` (474393)|Shifted 20 bit segment value + the 16 bit value. The final 20 bit address|
 
 ## 80286
 
 The Intel 80286 increased the addressable memory space to 24 bits (16MB), added a memory management unit (MMU) and new memory management features with it's protected mode. The existing segment registers are re-purposed, and the implementation is flawed but forms the basis of the later 80386 implementation. This is where our confusion begins.
 
-The 286 replaces the straight "segment register value + offset" math with a series of "descriptor tables" - these are the Global Descriptor Table (GDT), one or more of a Local Descriptor Table (LDT) and the Interrupt Descriptor Table (IDT). There is also a special descriptor called the Task State Struct (TSS), which is not a table.
+The 286 replaces the straight "segment register value + offset" math with a series of "descriptor tables" - these are the Global Descriptor Table (GDT), one or more of a Local Descriptor Table (LDT) and the Interrupt Descriptor Table (IDT). There is also a special descriptor called the Task State Segment (TSS), which is not a table.
 
 The descriptor tables can hold a series of "segment descriptors". Each descriptor describes a segment - its base (24 bits), its size (actually a "limit", 16 bits), its "privilege level" (between 0 to 3, which is where we get the current privilege rings) and some flags. The segment register then holds an offset into the table, making it a segment **selector**. A physical address is calculated by the CPU looking up the segment descriptor from the appropriate table & segment register, where it gets the base address and adds that. The final address must fall within the size of the segment (its base + its limit) - this has the immediate and fatal flaw that each segment can only be a maximum of 64kb in size.
 
-Wikipedia provides a fairly good overview of how the (80286 segments)[https://en.wikipedia.org/wiki/X86_memory_segmentation#80286_protected_mode] work, but in practice the exact implementation was a technological dead end that almost nobody used.
+Wikipedia provides a fairly good overview of how the [80286 segments](https://en.wikipedia.org/wiki/X86_memory_segmentation#80286_protected_mode) work, but in practice the exact implementation was a technological dead end that almost nobody used.
 
 ## 80386
 
-The Intel 80386 was the first 32 bit CPU. It extended the address space to a full 32 bits, and recognised the mistakes made with the 80286's memory management implementation. Instead of replacing the 286's implementation it instead extends it. This is where our confusion grows.
+The 80386 was Intel's first 32 bit CPU. It extended the address space to a full 32 bits, and recognised the mistakes made with the 80286's memory management implementation. Instead of replacing the 286's implementation it instead extends it. This is where our confusion grows.
 
 The 386 keeps the descriptor table approach of the 286, with the GDT, LDT(s), IDT & TSS and the segment registers as segment selectors. It also adds two additional segment registers, FS & GS, as "general purpose" segment selectors. This brings the full set of segment registers to:
 
@@ -109,13 +109,13 @@ struct segment_descriptor {
   uint8_t  base_high;
 };
 ```
-The access byte & flags are [described in detail](https://wiki.osdev.org/Global_Descriptor_Table#Segment_Descriptor) on the OSDev Wiki, but the S flag tells the GDT what the segment descriptor is describing: if it is not set (`0`) then the descriptor is describing a "system segment". A system segment is either a Local Descriptor Table (LDT) or a Task State Struct (TSS).
+The access byte & flags are [described in detail](https://wiki.osdev.org/Global_Descriptor_Table#Segment_Descriptor) on the OSDev Wiki, but the S flag tells the CPU what the segment descriptor is describing: if it is not set (`0`) then the descriptor is describing a "system segment". A system segment is either a Local Descriptor Table (LDT) or a Task State Segment (TSS) or a Call Gate.
 
 ### Local Descriptor Table
 
-The [Local Descriptor Table](https://wiki.osdev.org/Local_Descriptor_Table) (LDT) is similar to the GDT, as a list of segment descriptors. Each process can, in theory, have it'd own LDT that in turn defines it's own segment descriptors which define the memory that the process can access. An LDT can only hold code & data segment descriptors (so, no system descriptors). Other than that an LDT is defined in the same way as the GDT and contains the same segment descriptors as the GDT, and the `lidt` instruction takes the same packed struct that loads the location & size of the LDT into the CPU's internal Local Descriptor Table Register (LDTR).
+The [Local Descriptor Table](https://wiki.osdev.org/Local_Descriptor_Table) (LDT) is similar to the GDT, as a list of segment descriptors. Each process can, in theory, have it'd own LDT that in turn defines it's own segment descriptors which define the memory that the process can access. An LDT can only hold code & data segment descriptors (or Call & Task Gates). Other than that an LDT is defined in the same way as the GDT and contains the same segment descriptors as the GDT, and the `lldt` instruction takes the index of a segment descriptor that describes the LDT in the GDT.
 
-### Task State Struct
+### Task State Segment
 
 The [Task State Segment](https://wiki.osdev.org/Task_State_Segment) (TSS) is not really a segment descriptor - it is a structure in memory that contains task state. The TSS is intended to be used with Hardware Task Switching - each task (process, thread) has its own TSS in the GDT. During a task switch the CPU writes the state of the current task into its TSS, and then loads the next tasks state from the next TSS.
 
@@ -127,11 +127,11 @@ The x86 architecture started with pure memory segmentation, takes a swerve throu
 
 The first entry in the GDT **must** be an empty (NULL) descriptor - this is used to trap code that is running without a valid segment descriptor, or code that attempts to access address 0 (I.e. a null pointer dereference).
 
-In practice most operating systems configure "flat" segments - that is, every segment spans the entire 4GB of the available memory space, with the base set to 0x00 and the limit set to 0xFFFFF. The 386 provides 4 levels of protection (ring 0 to 3), and again in practice most operating systems only use two of these: ring 0 (most privileged) for the kernel and ring 3 (least privileged) for user-space. With one code segment and one data segment per. priority level, that means you only need 5 segment descriptors.
+In practice most operating systems configure "flat" segments - that is, every segment spans the entire 4GB of the available memory space, with the base set to 0x00 and the limit set to 0xFFFFF. The 386 provides 4 levels of protection (ring 0 to 3), and again in practice most operating systems only use two of these: ring 0 (most privileged) for the kernel and ring 3 (least privileged) for user-space. With one code segment and one data segment per. priority level, that means you only need 5 segment descriptors:
 
-|Base|Limit|Priority|Segment| |
+|Base|Limit|Privilege|Segment| |
 |---|---|---|---|---|
-|0x0|0x0|0|Node|Null segment|
+|0x0|0x0|0|None|Null segment|
 |0x0|0xFFFFF|0|Code|Kernel code segment|
 |0x0|0xFFFFF|0|Data|Kernel data segment|
 |0x0|0xFFFFF|3|Code|User code segment|
@@ -140,12 +140,15 @@ In practice most operating systems configure "flat" segments - that is, every se
 > [!NOTE]
 > This doesn't mean that user-space programs can access kernel memory - virtual memory (paging) address translation applies. The segment descriptors just mean that the kernel & user space both have access to the full 4GB of (virtual) address space.
 
-Most operating systems do not use hardware task switching, but due to the way that the 386 handles interrupts we do still need at least one TSS. This TSS only needs to set a handful of the fields in the full TSS - `ss0` must contain a valid GDT selector and `esp0` must contain the location of the stack. Most operating systems only use this for interrupts, and so these are normally the kernel selector & stack address.
+Most operating systems do not use hardware task switching, but due to the way that the 386 handles interrupts then if we want out kernel to run any user-space code then we still need at least one TSS. This TSS only needs to set a handful of the fields in the full TSS - `ss0` must contain a valid GDT selector and `esp0` must contain the location of the stack. Most operating systems only use this for interrupts, and so these are normally the kernel selector & stack address.
 
 An OS that only uses software task switching doesn't need anything else - no LDTs, no additional TSSs, no additional segments.
 
+> [!TIP]
+> If your system never runs any code outside of ring 0 (I.e. it doesn't have "user space") you don't even need the TSS - when an interrupt happens the segment selector & stack pointers will already be valid so there's nothing for the CPU to switch.
+
 > [!NOTE]
-> If you want to use Task Gates to [catch triple faults](https://wiki.osdev.org/Triple_Fault) then you'll probably want a second TSS - this TSS will need to be configured more completely.
+> If you want to use Task Gates to [catch double faults](https://wiki.osdev.org/Triple_Fault) then you'll probably want a second TSS - this TSS will need to be configured more completely.
 
 ## Example
 
@@ -258,9 +261,9 @@ typedef struct gdt_descriptor {
 void gdt::Load(void)
 {
   gdt_descriptor descriptor = {
-    .limit = (uint16_t)self@Limit(),
+    .limit = (uint16_t)sizeof self->entries - 1,
     .base = self@Base(),
-  }
+  };
 
   /* cpu_lgdt also reloads CS (via a far return) and the data segments. */
   cpu_lgdt(&descriptor,
@@ -304,7 +307,7 @@ void tss::Init(gdt *g, uint16_t ss0, uint32_t esp0)
   };
 
   /* A TSS is reached through a system descriptor in the GDT. */
-  g@Set(GDT_TSS, (uint32_t)(uintptr_t)&self->image, sizeof(tss_image), (SEG_PRESENT | SEG_DPL0 | SEG_SYS_TSS32), FLAGS_SYSTEM);
+  g@Set(GDT_TSS, (uint32_t)(uintptr_t)&self->image, sizeof(tss_image) - 1, (SEG_PRESENT | SEG_DPL0 | SEG_SYS_TSS32), FLAGS_SYSTEM);
   self->selector = g@Selector(GDT_TSS, 0);
 }
 
@@ -318,7 +321,7 @@ static gdt *setup_segments(void)
   static create(gdt, g);
   static create(tss, t);
 
-  /* The LDT and TSS each take a slot in the GDT, so the GDT comes first.
+  /* The TSS takes a slot in the GDT, so the GDT comes first.
    * The TSS names the stack the CPU switches to on entry to ring 0: the
    * boot stack, addressed through the kernel data segment at RPL 0. */
   g@Init();
